@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LED Panel</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%2317211e'/><circle cx='8' cy='8' r='4.5' fill='%23e9e6dc'/></svg>">
+<style>
+  /* Tokens and components follow the Ternix design system (ternix/DESIGN.md). */
+  @font-face { font-family: B612; font-weight: 400; src: url(/fonts/b612-latin-400-normal.woff2) format('woff2'); }
+  @font-face { font-family: B612; font-weight: 700; src: url(/fonts/b612-latin-700-normal.woff2) format('woff2'); }
+  @font-face { font-family: 'Big Shoulders Display'; font-weight: 800; src: url(/fonts/big-shoulders-display-latin-800-normal.woff2) format('woff2'); }
+  :root {
+    color-scheme: dark;
+    --panel: #17211e; --plate: #22302c; --raised: #2a3a35; --rule: #3a4d46; --steel: #6a7d76;
+    --set: #e9e6dc; --on-set: #17211e; --dim: #a7b3ad;
+    --amber: #f0a62a; --red: #e2442f; --green: #59c08a; --shade: rgb(0 0 0 / .45);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --panel: #e7e4da; --plate: #f2f0e9; --raised: #dcd8cb; --rule: #c2bdae; --steel: #6c7671;
+      --set: #1b2421; --on-set: #e7e4da; --dim: #4a5651;
+      --amber: #9a5d00; --red: #b3301e; --green: #23764b; --shade: rgb(70 55 30 / .18);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--panel); color: var(--set); font: 400 .9375rem/1.5 B612, system-ui, sans-serif; }
+  main { width: min(760px, 100% - 40px); margin: 0 auto; padding: 20px 0 40px; }
+  h1, h2, p { margin: 0; }
+  .label, button, select, output, h2 {
+    font: 700 .75rem/1.3 B612, system-ui, sans-serif; text-transform: uppercase;
+    letter-spacing: .09em; font-variant-numeric: tabular-nums;
+  }
+  .dim { color: var(--dim); }
+  :focus-visible { outline: 2px solid var(--set); outline-offset: 3px; }
+
+  header { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; }
+  header #link { flex: 1; min-width: 0; }
+  button {
+    min-height: 40px; padding: 0 16px; color: var(--set); background: var(--raised);
+    border: 1px solid var(--steel); border-radius: 2px; cursor: pointer;
+    box-shadow: 0 2px 0 -1px var(--rule), 0 6px 14px -10px var(--shade);
+    transition: transform 120ms ease-out, border-color 120ms ease-out;
+  }
+  button:hover { border-color: var(--set); }
+  button:active { transform: translateY(2px); box-shadow: none; }
+  button[aria-pressed=true] { background: var(--set); color: var(--on-set); border-color: var(--set); }
+  .lamp { width: 14px; height: 14px; flex: none; border-radius: 50%; background: var(--raised); border: 1px solid var(--steel); }
+  .lamp.on { background: var(--hue); border-color: var(--hue); box-shadow: inset 0 0 0 2px var(--plate); }
+  .waiting { --hue: var(--amber); } .done, .ok { --hue: var(--green); } .failed { --hue: var(--red); }
+  .working { --hue: var(--set); animation: blink 1.4s steps(2, jump-none) infinite; }
+  @keyframes blink { to { opacity: .25; } }
+
+  .plate {
+    background: var(--plate); border: 1px solid var(--rule); outline: 1px solid var(--rule); outline-offset: -7px;
+    box-shadow: 0 2px 3px var(--shade), 0 14px 28px -18px var(--shade); padding: 26px 28px;
+  }
+  #strip { display: grid; grid-template-columns: repeat(24, 1fr); gap: 6px; margin-bottom: 20px; }
+  #strip i { aspect-ratio: 1; border-radius: 50%; background: var(--c, var(--light, var(--raised))); border: 1px solid var(--steel); }
+  h1 { font: 800 clamp(2.1rem, 7vw, 3.1rem)/1 'Big Shoulders Display', B612, sans-serif; text-wrap: balance; }
+  #detail { margin-top: 6px; min-height: 1.5em; }
+
+  /* The track: every source joins the trunk, and the one in control is set. */
+  #routes-wrap { position: relative; }
+  #routes { list-style: none; margin: 0; padding: 22px 0 0 56px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #track { position: absolute; inset: 0 auto 0 0; width: 56px; height: 100%; fill: none; stroke: var(--steel); stroke-width: 2; }
+  #track .set { stroke: var(--set); stroke-width: 4; }
+  #routes li {
+    display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 12px 10px 14px;
+    background: var(--plate); border: 1px solid var(--rule); border-radius: 2px;
+  }
+  #routes li.set { border-color: var(--set); background: var(--raised); }
+  #routes li.off { border-style: dashed; background: none; }
+  #routes li > div { flex: 1; min-width: 0; }
+  #routes li > button { min-width: 64px; }
+  #routes .name { font-weight: 700; }
+  #rest { margin-top: 22px; display: grid; gap: 16px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatches button, #custom { width: 44px; min-width: 0; min-height: 44px; padding: 4px; background: var(--raised); }
+  .swatches button::before { content: ''; display: block; height: 34px; background: var(--c); }
+  .swatches button[aria-pressed=true] { background: var(--set); }
+  #custom { border: 1px solid var(--steel); border-radius: 2px; cursor: pointer; }
+  .pick { position: relative; grid-column: 2 / -1; min-width: 0; }
+  .pick > button { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+  .pick > button::after { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+  .menu {
+    position: absolute; z-index: 2; inset: calc(100% + 4px) 0 auto; max-height: 300px; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--plate); border: 1px solid var(--set); border-radius: 2px; box-shadow: 0 14px 28px -12px var(--shade);
+  }
+  .menu .bar { position: sticky; top: 0; display: flex; height: 26px; border-bottom: 1px solid var(--rule); background: var(--plate); }
+  .bar i { flex: 1; background: var(--c); }
+  .menu [role=option], .menu .group { padding: 8px 14px; }
+  .menu .group { border-top: 1px solid var(--rule); }
+  .menu [role=option] { cursor: pointer; }
+  .menu [role=option]:is(:hover, :focus) { background: var(--raised); outline: none; box-shadow: inset 3px 0 0 var(--set); }
+  .menu [aria-selected=true] { font-weight: 700; }
+  .controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 10px; }
+  .choice { display: flex; } .choice button { flex: 1; box-shadow: none; } .choice button + button { border-left: 0; }
+  #agent-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+  #routes #agent-list li { all: unset; display: flex; align-items: center; gap: 10px; }
+  #agent-list .lamp { width: 10px; height: 10px; }
+  #playing { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  input[type=text] { grid-column: 2 / -1; min-width: 0; height: 40px; padding: 0 10px; font: inherit; color: var(--set); background: var(--raised); border: 1px solid var(--steel); border-radius: 2px; }
+  .extra { display: flex; align-items: center; gap: 14px; } .extra p { flex: 1; } .extra button { min-width: 64px; }
+  #dismiss { margin-top: 10px; }
+  .field { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) 3.5em; align-items: center; gap: 12px; }
+  .field output { text-align: right; }
+  input[type=range] { width: 100%; height: 28px; margin: 0; accent-color: var(--set); }
+  [hidden] { display: none !important; }
+  @media (max-width: 520px) {
+    main { width: calc(100% - 24px); } .plate { padding: 22px 18px; }
+    #strip { grid-template-columns: repeat(12, 1fr); }
+    #routes { padding-left: 30px; } .field { grid-template-columns: 6.6em minmax(0, 1fr) 3.2em; gap: 8px; } #track { width: 30px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="lamp" id="link-lamp"></span>
+    <span class="label" id="link" role="status">Opening</span>
+    <button id="find" hidden>Connect</button>
+    <button id="power" aria-pressed="false">Power</button>
+  </header>
+
+  <section class="plate" aria-label="Now showing">
+    <div id="strip" aria-hidden="true"></div>
+    <h1 id="headline">Opening panel</h1>
+    <p id="detail" class="dim"></p>
+  </section>
+
+  <div id="routes-wrap"><svg id="track" aria-hidden="true"></svg>
+  <ul id="routes">
+    <li data-key="agents"><span class="lamp"></span><div><p class="name">Agents</p><p class="dim" id="agents-note"></p><ul id="agent-list"></ul>
+      <button id="dismiss" hidden>Got it, clear the light</button>
+      </div><button></button></li>
+    <li data-key="media"><span class="lamp"></span><div><p class="name">Watching</p><p class="dim" id="playing"></p>
+      <div class="controls">
+        <div class="field"><span class="label">Scene</span><div class="pick" id="media-pick"></div></div>
+        <label class="field"><span class="label">Brightness</span><input type="range" id="media_brightness" min="1" max="100"><output></output></label>
+      </div></div><button></button></li>
+    <li data-key="ambient"><span class="lamp"></span><div><p class="name">Ambient light</p><p class="dim">When no agent is active and nothing is playing.</p>
+      <div class="controls">
+        <div class="choice" role="group" aria-label="Ambient light type"><button id="use-scene">Scene</button><button id="use-colour">Colour</button></div>
+        <div class="field" id="scene-field"><span class="label">Scene</span><div class="pick" id="ambient-pick"></div></div>
+        <div class="swatches" id="swatches"></div>
+        <label class="field" id="speed-field"><span class="label">Speed</span><input type="range" id="speed" min="1" max="10"><output></output></label>
+        <label class="field"><span class="label">Brightness</span><input type="range" id="brightness" min="1" max="100"><output></output></label>
+      </div></div></li>
+  </ul></div>
+
+  <section class="plate" id="rest" aria-label="Extras">
+    <div id="city-field"><label class="field"><span class="label">City</span><input type="text" id="city" maxlength="80" autocomplete="off"></label>
+    <p class="dim" id="weather"></p></div>
+    <div class="extra"><p>Keep the laptop awake while an agent works<br><span class="dim">Only when plugged in and the lid is open.</span></p><button data-extra="awake" aria-label="Keep awake while an agent works"></button></div>
+    <div class="extra"><p>Ambient light off while the screen is locked<br><span class="dim">Agents can still light the strip.</span></p><button data-extra="away" aria-label="Ambient light off while locked"></button></div>
+  </section>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const SWATCHES = { Amber: '#ff991f', Orange: '#ff4600', Red: '#ff0000', Pink: '#ff0050', Purple: '#a000ff', Blue: '#0030ff', Cyan: '#00d0ff', Green: '#00ff40', White: '#ffffff' };
+  const SAYS = { working: 'working', waiting: 'needs you', failed: 'stopped with an error', done: 'finished' };
+  const title = name => name[0].toUpperCase() + name.slice(1);
+  const who = a => title(a.name) + (a.folder ? ` in ${a.folder}` : '');
+  const when = a => a.age < 60 ? 'just now' : a.age < 3600 ? `${Math.floor(a.age / 60)} min ago` : `at ${a.clock}`;
+  const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+  const routes = [...document.querySelectorAll('#routes > li')];
+  let state = null, held = 0;
+
+  async function post(path, body = {}) {
+    try {
+      await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch { /* the next refresh reports a stopped service */ }
+  }
+  let queued = null, timer = 0;
+  function set(changes) {
+    if (!state) return;
+    Object.assign(state.settings, changes);
+    held = Date.now() + 600;  // keep a dragged slider from jumping back to the last saved value
+    queued = { ...queued, ...changes };
+    timer ||= setTimeout(() => { post('/settings', queued); queued = null; timer = 0; }, 60);
+    draw();
+  }
+
+  $('strip').innerHTML = '<i></i>'.repeat(24);
+  for (const [name, colour] of Object.entries(SWATCHES)) {
+    const swatch = document.createElement('button');
+    swatch.style.setProperty('--c', colour);
+    swatch.dataset.colour = colour;
+    swatch.title = name;
+    swatch.setAttribute('aria-label', name);
+    swatch.onclick = () => set({ colour, effect: null });
+    $('swatches').append(swatch);
+  }
+  $('swatches').insertAdjacentHTML('beforeend', '<input type="color" id="custom" aria-label="Custom colour" title="Custom colour">');
+  $('custom').oninput = event => set({ colour: event.target.value, effect: null });
+
+  // Colours of the strip's own effects, read from their names.
+  const NAMED = { Red: '#f00', Green: '#0f0', Blue: '#00f', Yellow: '#ff0', Cyan: '#0ff', Magenta: '#f0f', White: '#fff' };
+  function coloursOf(name) {
+    if (state.scenes[name]) return state.scenes[name];
+    const found = Object.keys(NAMED).filter(colour => name.toLowerCase().includes(colour.toLowerCase())).map(colour => NAMED[colour]);
+    return found.length ? found : name.startsWith('RGB') ? ['#f00', '#0f0', '#00f'] : ['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f'];
+  }
+
+  let previewing = '';
+  function preview(name) {
+    previewing = name;
+    const colours = name && coloursOf(name);
+    [...$('strip').children].forEach((lamp, i) => colours
+      ? lamp.style.setProperty('--c', colours[Math.floor(i * colours.length / 24)]) : lamp.style.removeProperty('--c'));
+    const bar = document.querySelector('.menu:not([hidden]) .bar');
+    if (bar && colours) bar.innerHTML = colours.map(c => `<i style="--c:${c}"></i>`).join('');
+    if (state) draw();
+  }
+
+  function picker(box, label, key, groups) {
+    box.innerHTML = `<button aria-haspopup="listbox" aria-expanded="false"></button><div class="menu" role="listbox" aria-label="${label}" hidden><div class="bar" aria-hidden="true"></div></div>`;
+    const [button, menu] = box.children;
+    const options = () => [...menu.querySelectorAll('[role=option]')];
+    for (const [heading, names] of groups) {
+      if (heading) menu.insertAdjacentHTML('beforeend', `<div class="group label dim" role="presentation">${heading}</div>`);
+      for (const name of names) {
+        const option = document.createElement('div');
+        option.setAttribute('role', 'option');
+        option.tabIndex = -1;
+        option.textContent = name;
+        option.onfocus = () => preview(name);
+        option.onmouseenter = () => { option.focus({ preventScroll: true }); preview(name); };
+        option.onclick = () => { close(); set({ [key]: name }); button.focus(); };
+        menu.append(option);
+      }
+    }
+    function close() {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', false);
+      preview('');
+    }
+    button.onclick = () => {
+      if (!menu.hidden) return close();
+      menu.hidden = false;
+      button.setAttribute('aria-expanded', true);
+      (options().find(o => o.textContent === state.settings[key]) || options()[0]).focus();
+    };
+    box.onkeydown = event => {
+      if (menu.hidden) return;
+      const all = options(), at = all.indexOf(document.activeElement);
+      const go = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
+      if (go !== undefined) all[Math.max(0, Math.min(all.length - 1, go))].focus();
+      else if (event.key === 'Enter' || event.key === ' ') document.activeElement.click();
+      else if (event.key === 'Escape') { close(); button.focus(); }
+      else return;
+      event.preventDefault();
+    };
+    menu.onmouseleave = () => { if (!menu.hidden) preview(state.settings[key] || ''); };
+    addEventListener('pointerdown', event => { if (!box.contains(event.target)) close(); });
+    box.addEventListener('focusout', event => { if (event.relatedTarget && !box.contains(event.relatedTarget)) close(); });
+    box.show = value => {
+      text(button, value);
+      options().forEach(o => o.setAttribute('aria-selected', o.textContent === value));
+    };
+  }
+  function addScenes({ scenes, effects }) {
+    picker($('media-pick'), 'Scene while watching', 'media_scene', [['', Object.keys(scenes)]]);
+    picker($('ambient-pick'), 'Ambient scene', 'effect', [['', Object.keys(scenes)], ['Built into the strip', effects]]);
+  }
+  let lastScene = 'Sunset';
+  $('use-scene').onclick = () => set({ effect: lastScene });
+  $('use-colour').onclick = () => set({ effect: null });
+  $('brightness').oninput = event => set({ brightness: event.target.valueAsNumber });
+  $('speed').oninput = event => set({ speed: event.target.valueAsNumber });
+  $('power').onclick = () => set({ power: !state?.settings.power });
+  $('find').onclick = () => post('/find');
+  $('media_brightness').oninput = event => set({ media_brightness: event.target.valueAsNumber });
+  $('city').onchange = event => set({ city: event.target.value.trim() });
+  $('dismiss').onclick = () => post('/dismiss');
+  const extras = [...document.querySelectorAll('[data-extra]')];
+  for (const button of extras) button.onclick = () => set({ [button.dataset.extra]: !state?.settings[button.dataset.extra] });
+  for (const route of routes) {
+    const key = route.dataset.key, button = route.querySelector(':scope > button');
+    if (button) {
+      button.setAttribute('aria-label', route.querySelector('.name').textContent);
+      button.onclick = () => set({ [key]: !state?.settings[key] });
+    }
+  }
+
+  function active(key) {
+    return key === 'agents' ? state.source.startsWith('agent-') : key === state.source;
+  }
+
+  let drawn = '';
+  function drawTrack() {
+    const box = $('routes').getBoundingClientRect(), width = $('track').clientWidth, x = width / 2 - 8;
+    const paths = routes.map(route => {
+      const row = route.getBoundingClientRect(), y = row.top - box.top + row.height / 2, bend = width - x - 12;
+      return [route.classList.contains('set'), `M${x} 0V${y - bend}L${x + bend} ${y}H${width}`];
+    }).sort((a, b) => a[0] - b[0]);
+    const markup = paths.map(([on, d]) => `<path d="${d}"${on ? ' class="set"' : ''}/>`).join('');
+    if (markup !== drawn) $('track').innerHTML = drawn = markup;
+  }
+
+  function headline() {
+    const { source, settings, agents, connected } = state;
+    if (previewing) return [previewing, 'Preview only. Click to use it.'];
+    if (!connected) return state.searching ? ['Searching', `Try ${state.tries} of 10.`]
+      : ['Not connected', 'Everything is paused. Press Connect when the strip is near and has power.'];
+    if (source === 'off') return ['Off', 'Turn power on to light the strip.'];
+    if (source.startsWith('agent-')) {
+      const now = source.slice(6), names = agents.filter(a => a.state === now).map(who);
+      return [`${names.length > 2 ? `${names.length} agents` : names.join(' and ') || 'Agent'} ${names.length > 1 && now === 'waiting' ? 'need you' : SAYS[now]}`, ''];
+    }
+    if (source === 'media') return [`Watching, ${settings.media_scene}`, state.playing];
+    if (source === 'away') return ['Off while locked', 'Agents can still light the strip.'];
+    if (settings.effect === 'Weather') return state.weather ? [title(state.weather.kind), `${state.weather.celsius}° in ${state.weather.city}.`] : ['Sunset', 'No weather report yet, so Sunset is showing.'];
+    if (settings.effect === 'Day cycle') return ['Day cycle', 'Warm mornings, bright noon, deep red at night.'];
+    if (settings.effect === 'Candle') return ['Candle', 'A slow, uneven flicker.'];
+    if (state.scenes[settings.effect]) return [settings.effect, `A new colour about every ${Math.round(60 * (2 / 60) ** ((settings.speed - 1) / 9))} seconds.`];
+    return settings.effect ? [settings.effect, `Strip effect at speed ${settings.speed}.`] : ['Steady colour', `${settings.colour} at ${settings.brightness}%.`];
+  }
+
+  function draw() {
+    const { settings, connected, agents, shown } = state;
+    $('link-lamp').className = `lamp on ${connected ? 'ok' : 'failed'}`;
+    text($('link'), state.link);
+    $('find').hidden = connected;
+    $('power').setAttribute('aria-pressed', settings.power);
+    text($('power'), settings.power ? 'Power on' : 'Power off');
+
+    // On-screen colours are lifted so dim light is still visible; the strip gets the true value.
+    const peak = shown ? Math.max(...shown) : 0;
+    const lift = peak ? 255 * (peak / 255) ** 0.45 / peak : 0;
+    $('strip').style.setProperty('--light', connected && peak ? `rgb(${shown.map(c => Math.round(c * lift))})`
+      : connected && !shown ? 'var(--set)' : 'var(--raised)');
+    const [head, detail] = headline();
+    text($('headline'), head); text($('detail'), detail);
+
+    for (const route of routes) {
+      const key = route.dataset.key, on = settings[key] ?? true, button = route.querySelector(':scope > button');
+      const live = connected && active(key);
+      route.className = [live && 'set', !on && 'off'].filter(Boolean).join(' ');
+      route.querySelector('.lamp').className = live ? 'lamp on ok' : 'lamp';
+      if (button) { button.setAttribute('aria-pressed', on); text(button, on ? 'On' : 'Off'); }
+    }
+    text($('agents-note'), agents.length ? '' : 'None running. Amber: needs you. Red: error. Blue: working. Green: finished.');
+    $('agents-note').hidden = !!agents.length;
+    while ($('agent-list').children.length > agents.length) $('agent-list').lastChild.remove();
+    agents.forEach((agent, i) => {
+      const row = $('agent-list').children[i] || $('agent-list').appendChild(document.createElement('li'));
+      if (!row.firstChild) row.append(document.createElement('span'), document.createElement('span'));
+      const lamp = `lamp on ${agent.state}`;
+      if (row.firstChild.className !== lamp) row.firstChild.className = lamp;
+      text(row.lastChild, `${who(agent)} ${SAYS[agent.state]}, ${when(agent)}`);
+    });
+    $('dismiss').hidden = !agents.some(a => a.state !== 'working');
+    text($('playing'), state.playing || 'Nothing playing. Used for films, videos and music.');
+    $('media-pick').show(settings.media_scene);
+    for (const button of extras) {
+      button.setAttribute('aria-pressed', settings[button.dataset.extra]);
+      text(button, settings[button.dataset.extra] ? 'On' : 'Off');
+    }
+    if (document.activeElement !== $('city')) $('city').value = settings.city || state.weather?.city || '';
+    text($('weather'), state.weather ? `${state.weather.celsius}° and ${state.weather.kind} in ${state.weather.city}.` : 'No report for this city. Check the spelling or your connection.');
+    document.querySelectorAll('#swatches button').forEach(b =>
+      b.setAttribute('aria-pressed', !settings.effect && b.dataset.colour === settings.colour.toLowerCase()));
+    if (document.activeElement !== $('custom')) $('custom').value = settings.colour;
+    for (const key of ['brightness', 'speed', 'media_brightness']) {
+      $(key).value = settings[key];
+      text($(key).nextElementSibling, key === 'speed' ? `${settings[key]}/10` : `${settings[key]}%`);
+    }
+    const scene = settings.effect;
+    if (scene) lastScene = scene;
+    $('ambient-pick').show(lastScene);
+    $('use-scene').setAttribute('aria-pressed', !!scene);
+    $('use-colour').setAttribute('aria-pressed', !scene);
+    $('scene-field').hidden = $('speed-field').hidden = !scene;
+    $('swatches').hidden = !!scene;
+    $('city-field').hidden = scene !== 'Weather' && settings.media_scene !== 'Weather';
+    drawTrack();
+  }
+
+  async function refresh() {
+    try {
+      const next = await (await fetch('/state')).json();
+      if (state && Date.now() < held) next.settings = state.settings;
+      const first = !state;
+      state = next;
+      if (first) addScenes(next);
+      draw();
+    } catch {
+      $('link-lamp').className = 'lamp on failed';
+      text($('link'), 'Service stopped. Run: systemctl --user start led');
+    }
+    setTimeout(refresh, document.hidden ? 2000 : 200);
+  }
+  addEventListener('resize', () => state && drawTrack());
+  refresh();
+</script>
+</body>
+</html>
