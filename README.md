@@ -4,7 +4,7 @@
 
 Signalbox is a small Linux service for cheap Bluetooth LED strips of the `BJ_LED` family. It keeps the strip connected, decides what it should show, and gives you a control panel in the browser. No phone app, no account and no cloud control.
 
-![The panel while an agent is waiting for you](screenshots/agents.png)
+![The panel while an agent is waiting for you](screenshots/agent-needs-you.png)
 
 ## What the strip shows
 
